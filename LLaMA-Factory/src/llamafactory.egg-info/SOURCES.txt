@@ -1,7 +1,4 @@
-LICENSE
-MANIFEST.in
 README.md
-pyproject.toml
 requirements.txt
 setup.py
 src/llamafactory/__init__.py
@@ -92,9 +89,7 @@ src/llamafactory/train/ppo/__init__.py
 src/llamafactory/train/ppo/normalize_answers.py
 src/llamafactory/train/ppo/normalize_text.py
 src/llamafactory/train/ppo/ppo_utils.py
-src/llamafactory/train/ppo/trainer.py
-src/llamafactory/train/ppo/trainer_selector.py
-src/llamafactory/train/ppo/trainer_selector_and_generator.py
+src/llamafactory/train/ppo/trainer_qr_s_g.py
 src/llamafactory/train/ppo/workflow.py
 src/llamafactory/train/pt/__init__.py
 src/llamafactory/train/pt/trainer.py

@@ -1,0 +1,7 @@
+*__pycache__
+data/
+logs/
+outputs/
+models/
+LLaMA-Factory/src/llamafactory/__pycache__
+*.tar
