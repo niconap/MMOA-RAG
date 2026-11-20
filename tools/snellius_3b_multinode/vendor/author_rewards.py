@@ -1,5 +1,3 @@
-# Reward methods extracted from MMOA-RAG commit 6d78f7499f36862848e768713e0d64f02d241527.
-# See NOTICE.md for attribution.
 import re
 from collections import Counter
 import torch

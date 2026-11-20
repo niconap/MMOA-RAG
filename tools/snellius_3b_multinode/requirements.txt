@@ -1,4 +1,3 @@
-# Install PyTorch 2.7.1 separately from its CUDA wheel index (see README).
 transformers==4.44.2
 accelerate==0.34.2
 peft==0.12.0

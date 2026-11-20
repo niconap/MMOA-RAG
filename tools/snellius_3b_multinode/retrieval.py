@@ -1,6 +1,4 @@
-"""One CPU retrieval service on global rank 0; all workers share its results.
-Original float32 vectors are memory-mapped. No full-shard reload per update.
-"""
+
 import sqlite3
 import time
 from pathlib import Path

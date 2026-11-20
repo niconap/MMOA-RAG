@@ -1,7 +1,3 @@
-"""Explicit synchronous data parallelism; one SUM gradient reduction per update.
-Local losses are divided by GLOBAL example count before backward. Do NOT
-also divide gradients by world size. Uneven local batches are supported.
-"""
 from datetime import timedelta
 import hashlib
 import os

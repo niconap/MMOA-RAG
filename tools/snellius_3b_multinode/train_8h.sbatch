@@ -28,7 +28,6 @@ export TRANSFORMERS_OFFLINE=1
 export TORCH_NCCL_ASYNC_ERROR_HANDLING=1
 export NCCL_DEBUG=WARN
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-# Deliberately do not disable InfiniBand or hardcode NIC names.
-# One launcher per node sees four GPUs; that launcher starts four GPU workers.
+
 srun --kill-on-bad-exit=1 --cpu-bind=none \
   bash tools/snellius_3b_multinode/launch_node.sh

@@ -1,5 +1,5 @@
 """One-time CPU conversion: original FAISS vectors -> mmap rows keyed by passage ID.
-Creates ~60.1 GiB for the full 21,015,324 x 768 float32 corpus. No re-embedding.
+ No re-embedding
 """
 import argparse
 import json

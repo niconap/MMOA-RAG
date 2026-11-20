@@ -1,4 +1,4 @@
-"""Pure data/prompt helpers and PPO math for the laptop adaptation."""
+""" data/prompt helpers and PPO math for laptop adaptation."""
 import hashlib
 import json
 import random

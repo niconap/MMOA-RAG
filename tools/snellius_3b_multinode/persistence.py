@@ -1,4 +1,4 @@
-"""Atomic completed-update checkpoints and a reusable pre-update rollout."""
+"""reusable pre-update rollout."""
 import copy
 import json
 import random

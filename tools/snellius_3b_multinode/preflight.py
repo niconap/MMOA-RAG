@@ -1,4 +1,4 @@
-"""CPU preflight: input/model/token checks before expensive multi-node allocation."""
+"""CPU preflight: input/model/token checks before multi-node allocation."""
 import argparse
 from pathlib import Path
 from transformers import AutoConfig,AutoTokenizer

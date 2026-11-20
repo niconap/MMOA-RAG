@@ -1,4 +1,3 @@
-"""Shared-filesystem checkpoints; root-only atomic writes and all-rank RNG state."""
 from pathlib import Path
 import random
 import re

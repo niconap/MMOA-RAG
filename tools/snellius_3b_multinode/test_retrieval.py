@@ -1,4 +1,3 @@
-"""Actual small FAISS IVF-PQ + mmap + SQLite test; mocked CPU text encoder."""
 import json
 from pathlib import Path
 import sqlite3
