@@ -5,3 +5,4 @@ outputs/
 models/
 LLaMA-Factory/src/llamafactory/__pycache__
 *.tar
+.codegraph
