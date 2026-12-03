@@ -1,0 +1,11 @@
+torch==2.7.1
+transformers==4.44.2
+datasets==2.21.0
+accelerate==0.34.2
+peft==0.12.0
+trl==0.9.6
+huggingface-hub==0.25.2
+numpy==1.26.4
+gradio==4.44.1
+torchvision==0.22.1
+torchaudio==2.7.1pyarrow==17.0.0

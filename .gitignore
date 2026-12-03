@@ -1,5 +1,0 @@
-.venv
-data
-*.err
-*.out
-__pycache__
