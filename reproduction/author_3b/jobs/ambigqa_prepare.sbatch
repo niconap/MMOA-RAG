@@ -1,0 +1,89 @@
+#!/bin/bash
+#SBATCH --job-name=ambigqa_prepare
+#SBATCH --partition=rome
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=48G
+#SBATCH --time=02:00:00
+#SBATCH --output=logs/preparation/ambigqa_prepare_%j.out
+#SBATCH --error=logs/preparation/ambigqa_prepare_%j.err
+
+set -euo pipefail
+
+cd "${PROJECT:-$SLURM_SUBMIT_DIR}"
+
+module load 2023
+module load Python/3.11.3-GCCcore-12.3.0
+
+source "${AUTHOR_VENV:-$PWD/.venv-mmoa}/bin/activate"
+
+export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
+export TOKENIZERS_PARALLELISM=false
+export PYTHONUNBUFFERED=1
+
+# Dataset configuration
+export MMOA_DATA_ROOT="${MMOA_DATA_ROOT:-$PWD/data/prepared}"
+export MMOA_DATASET=ambigqa
+
+DATASET_DIR="$MMOA_DATA_ROOT/$MMOA_DATASET"
+
+export MMOA_REWRITE_DATA_JSON="$MMOA_DATA_ROOT/hotpotqa/rewrite_pairs_clean.json"
+export MMOA_REWRITE_SUBQ_DOCS_JSONL="$MMOA_DATA_ROOT/hotpotqa/rewritten_top_k_docs.jsonl"
+
+echo "========================================"
+echo "MMOA-RAG: ambigqa preparation"
+echo "Started: $(date)"
+echo "========================================"
+
+echo
+echo "=== VERIFYING INPUT DATA ==="
+
+for file in \
+    "$DATASET_DIR/train_top_k_docs.jsonl" \
+    "$MMOA_REWRITE_DATA_JSON" \
+    "$MMOA_REWRITE_SUBQ_DOCS_JSONL"
+do
+    if [[ ! -s "$file" ]]; then
+        echo "ERROR: Missing or empty input: $file"
+        exit 1
+    fi
+
+    echo "FOUND: $file"
+done
+
+echo
+echo "=== SFT DATA PREPARATION ==="
+
+python -u \
+    reproduction/author_3b/qr_s_g_sft_data_alpaca.py
+
+echo
+echo "=== PPO DATA PREPARATION ==="
+
+python -u \
+    reproduction/author_3b/get_ppo_data_alpaca.py
+
+echo
+echo "=== VERIFYING OUTPUT FILES ==="
+
+SFT_OUTPUT="$DATASET_DIR/ambigqa_train_sft_qr_selector_generator_data.json"
+
+PPO_OUTPUT="$DATASET_DIR/ambigqa_train_ppo_selector_generator_data.json"
+
+test -s "$SFT_OUTPUT"
+test -s "$PPO_OUTPUT"
+
+echo
+echo "SFT output:"
+ls -lh "$SFT_OUTPUT"
+
+echo
+echo "PPO output:"
+ls -lh "$PPO_OUTPUT"
+
+echo
+echo "========================================"
+echo "ambigqa DATA PREPARATION COMPLETE"
+echo "Finished: $(date)"
+echo "========================================"
