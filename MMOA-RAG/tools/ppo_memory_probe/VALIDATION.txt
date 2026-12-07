@@ -1,7 +1,0 @@
-Local CPU validation: Python 3.12.14, torch 2.15.0+cpu.
-PASS: Python compilation.
-PASS: CPU action-token alignment, chunked log-probability equivalence,
-      chunked gradients, terminal GAE, policy clipping, value clipping.
-NOT RUN: GPU model loading, quantized forward/backward, memory fit,
-         adapter loading, or laptop single-update integration.
-The script automatically repeats CPU tests in your installed environment.

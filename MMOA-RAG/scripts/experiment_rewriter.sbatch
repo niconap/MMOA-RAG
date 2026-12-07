@@ -15,12 +15,19 @@
 # Set DATASET and PPO_ADAPTER to choose the evaluation data and checkpoint.
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
-if (( $# > 1 )); then
-    printf 'Usage: sbatch scripts/experiment_rewriter.sbatch [SAVED_REWRITE_RUN]\n' >&2
+saved_run="${REUSE_REWRITES:-}"
+if (( $# )) && [[ "$1" != -- ]]; then
+    saved_run="$1"
+    shift
+fi
+if (( $# )) && [[ "$1" != -- ]]; then
+    printf 'Usage: sbatch scripts/experiment_rewriter.sbatch [SAVED_REWRITE_RUN] [-- OPTIONS]\n' >&2
     exit 2
 fi
-
-saved_run="${1:-${REUSE_REWRITES:-}}"
+if (( $# )); then
+    shift
+fi
+cli_args=("$@")
 reuse_args=()
 if [[ -n "$saved_run" ]]; then
     if [[ ! -r "$saved_run/identity.json" || ! -d "$saved_run/rewrites" ]]; then
@@ -59,7 +66,9 @@ export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false
 export OMP_NUM_THREADS="$threads" MKL_NUM_THREADS="$threads" OPENBLAS_NUM_THREADS="$threads"
 export PYTHONDONTWRITEBYTECODE=1
 
-printf 'Dataset: %s\nPPO checkpoint or adapter: %s\nOutput: %s\n' "$dataset" "$ppo_adapter" "$output"
+if (( ${#cli_args[@]} == 0 )); then
+    printf 'Dataset: %s\nPPO checkpoint or adapter: %s\nOutput: %s\n' "$dataset" "$ppo_adapter" "$output"
+fi
 if [[ -n "$saved_run" ]]; then
     printf 'Saved rewrites: %s\n' "$saved_run"
 fi
@@ -69,4 +78,5 @@ srun "$venv/bin/python" -u tools/experiment_rewriter.py \
   --output "$output" \
   --threads "$threads" \
   "${args[@]}" \
-  "${reuse_args[@]}"
+  "${reuse_args[@]}" \
+  "${cli_args[@]}"

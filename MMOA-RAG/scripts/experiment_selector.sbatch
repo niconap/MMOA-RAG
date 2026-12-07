@@ -13,10 +13,16 @@
 # Submit from the repository root with a completed rewriter experiment directory.
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
-if [[ $# != 1 || ! -r "${1:-}/per_question.json" || ! -r "${1:-}/identity.json" ]]; then
-    printf 'Usage: sbatch scripts/experiment_selector.sbatch COMPLETED_REWRITER_RUN\n' >&2
+if [[ ! -r "${1:-}/per_question.json" || ! -r "${1:-}/identity.json" || ( $# -gt 1 && "${2:-}" != -- ) ]]; then
+    printf 'Usage: sbatch scripts/experiment_selector.sbatch COMPLETED_REWRITER_RUN [-- OPTIONS]\n' >&2
     exit 2
 fi
+rewriter_run="$1"
+shift
+if (( $# )); then
+    shift
+fi
+cli_args=("$@")
 
 args=()
 for variable in DATASET PPO_ADAPTER MERGED_SFT_MODEL TRAINING_QUESTIONS MODEL SFT_ADAPTER PILOT; do
@@ -33,7 +39,8 @@ export OMP_NUM_THREADS="$threads" MKL_NUM_THREADS="$threads" OPENBLAS_NUM_THREAD
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false PYTHONDONTWRITEBYTECODE=1
 
 srun "$venv/bin/python" -u tools/experiment_selector.py \
-    --rewriter-run "$1" \
+    --rewriter-run "$rewriter_run" \
     --candidate-variant "${CANDIDATE_VARIANT:-sft}" \
     --output "${OUTPUT:-outputs/selector_${SLURM_JOB_ID}}" \
-    "${args[@]}"
+    "${args[@]}" \
+    "${cli_args[@]}"

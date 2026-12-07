@@ -375,9 +375,10 @@ def search_ivfpq(config, queries):
     faiss.omp_set_num_threads(config['threads'])
     torch.set_num_threads(config['threads'])
     queries = list(dict.fromkeys(queries))
-    print(f'Encoding {len(queries):,} distinct queries for IVF-PQ retrieval on CPU.', flush=True)
+    device = config.get('retriever_device', 'cpu')
+    print(f'Encoding {len(queries):,} distinct queries for IVF-PQ retrieval on {device}.', flush=True)
     vectors = encode_questions([{'question': query} for query in queries],
-                               config['retriever_model'], 'cpu', batch_size=32)
+                               config['retriever_model'], device, batch_size=32)
     print(f'Finished encoding {len(vectors):,} queries. Loading IVF-PQ index from {config["ivfpq_dir"]}.', flush=True)
     index, _ = load_ivfpq(Path(config['ivfpq_dir']), sha256(Path(config['index_dir']) / 'manifest.json'))
     print(f'Searching {len(queries):,} queries with IVF-PQ (nprobe={config["nprobe"]}).', flush=True)
@@ -591,6 +592,8 @@ def run(args):
                 or meta['index_bytes'] != index.stat().st_size or args.nprobe > meta['nlist']):
             raise ValueError('IVF-PQ index does not match the Contriever corpus or probe settings')
         config.update(ivfpq_dir=str(index_dir), nprobe=args.nprobe)
+        if args.retriever_device != 'cpu':
+            config['retriever_device'] = args.retriever_device
         hashes.update({str(path): sha256(path) for path in (metadata, IVFPQ_CODE)})
         large_inputs.append(index)
 
@@ -682,6 +685,8 @@ def main():
     parser.add_argument('--nprobe', type=int, default=128, help='Number of IVF lists to search per query')
     parser.add_argument('--reuse-rewrites', type=Path, help='Read complete rewrites from a previous experiment directory')
     parser.add_argument('--retriever-model', help='Override the recorded Contriever model path or ID')
+    parser.add_argument('--retriever-device', choices=('cpu', 'cuda'), default='cpu',
+                        help='Device for IVF-PQ query encoding (FAISS search remains on CPU)')
     parser.add_argument('--threads', type=int, default=4, help='CPU threads for fresh retrieval')
     args = parser.parse_args()
     args.questions = args.questions or Path('data') / args.dataset / 'eval.json'
@@ -690,6 +695,8 @@ def main():
         parser.error(f'--annotations is required for {args.dataset}. Provide gold supporting-page titles.')
     if args.threads < 1:
         parser.error('--threads must be positive')
+    if args.retriever_device != 'cpu' and (not args.ivfpq_dir or args.comparison):
+        parser.error('--retriever-device cuda requires fresh IVF-PQ retrieval')
     if args.nprobe < 1:
         parser.error('--nprobe must be positive')
     if args.merged_sft_model:

@@ -1,0 +1,13 @@
+tools/snellius_3b_multinode/
+data/hotpotqa/train.json
+data/hotpotqa/tuning.json
+data/hotpotqa/eval.json
+data/hotpotqa/sft_2000/questions.json
+data/hotpotqa/sft_2000/sft_train.json
+data/hotpotqa/sft_2000/sft_audit.json
+data/hotpotqa/pilot/questions.json
+data/hotpotqa/pilot/sft_train.json
+data/hotpotqa/pilot/sft_audit.json
+data/wikipedia/passages.sqlite
+data/wikipedia/contriever_ivfpq/
+data/wikipedia/contriever_shards/

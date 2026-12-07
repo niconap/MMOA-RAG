@@ -13,3 +13,8 @@ LLaMA-Factory/src/llamafactory/__pycache__
 *.zip
 .venv-mmoa/
 cleanup_hold-20261202/
+/data
+.venv-snellius
+reports/
+.ipynb_checkpoints/
+*.egg-info/

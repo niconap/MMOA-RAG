@@ -1,5 +1,5 @@
 """One CPU retrieval service on global rank 0; all workers share its results.
-Original float32 vectors and read-only SQLite snapshot reside in CPU RAM.
+Original float32 vectors and the read-only passage store can reside in RAM or on disk.
 """
 import sqlite3
 import time
@@ -10,7 +10,7 @@ from core import load
 
 
 class Retriever:
-    def __init__(self, config):
+    def __init__(self, config, *, in_memory=True):
         import faiss
         from transformers import AutoModel, AutoTokenizer
         faiss.omp_set_num_threads(config['retrieval_threads'])
@@ -24,8 +24,9 @@ class Retriever:
         vector_path = Path(config['vectors']) / 'vectors.npy'
         if vector_path.stat().st_size != vm['vector_file_bytes']:
             raise ValueError('Vector file size mismatch')
-        print('Loading original vectors into CPU RAM', flush=True)
-        self.vectors = np.load(vector_path, allow_pickle=False)
+        if in_memory:
+            print('Loading original vectors into CPU RAM', flush=True)
+        self.vectors = np.load(vector_path, mmap_mode=None if in_memory else 'r', allow_pickle=False)
         self.vectors.flags.writeable = False
         if self.vectors.shape != (vm['rows'], vm['dimension']) or self.vectors.dtype != np.float32:
             raise ValueError('Invalid original vectors')
@@ -44,13 +45,15 @@ class Retriever:
         self.tokenizer = AutoTokenizer.from_pretrained(config['retriever_model'], local_files_only=True)
         self.encoder = AutoModel.from_pretrained(config['retriever_model'], local_files_only=True).cpu().eval()
         self.encoder.requires_grad_(False)
-        source = sqlite3.connect(Path(config['db']).resolve().as_uri() + '?mode=ro', uri=True)
-        self.db = sqlite3.connect(':memory:', check_same_thread=False)
-        print('Copying passage database into CPU RAM', flush=True)
-        try:
-            source.backup(self.db, pages=16384)
-        finally:
-            source.close()
+        self.db = sqlite3.connect(Path(config['db']).resolve().as_uri() + '?mode=ro', uri=True)
+        if in_memory:
+            source = self.db
+            self.db = sqlite3.connect(':memory:', check_same_thread=False)
+            print('Copying passage database into CPU RAM', flush=True)
+            try:
+                source.backup(self.db, pages=16384)
+            finally:
+                source.close()
         self.db.execute('PRAGMA query_only=ON')
         self.cache = {}
 
