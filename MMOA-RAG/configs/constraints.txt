@@ -8,4 +8,5 @@ huggingface-hub==0.25.2
 numpy==1.26.4
 gradio==4.44.1
 torchvision==0.22.1
-torchaudio==2.7.1pyarrow==17.0.0
+torchaudio==2.7.1
+pyarrow==17.0.0

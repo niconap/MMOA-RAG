@@ -12,7 +12,9 @@ import time
 import faiss
 import numpy as np
 
-from contriever_local import encode_questions, positive, search_vectors, write_json
+from tools.compare_mappo.vendor.contriever_local import (
+    encode_questions, positive, search_vectors, write_json,
+)
 
 FLAT_DIR = "data/wikipedia/contriever_shards"
 MODEL = "facebook/contriever"

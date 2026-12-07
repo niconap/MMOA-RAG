@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=selector
+#SBATCH --partition=gpu_a100
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --gpus=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+#SBATCH --time=24:00:00
+#SBATCH --output=logs/selector-%j.out
+#SBATCH --error=logs/selector-%j.err
+
+# Submit from the repository root with a completed rewriter experiment directory.
+set -euo pipefail
+cd "$SLURM_SUBMIT_DIR"
+if [[ $# != 1 || ! -r "${1:-}/per_question.json" || ! -r "${1:-}/identity.json" ]]; then
+    printf 'Usage: sbatch scripts/experiment_selector.sbatch COMPLETED_REWRITER_RUN\n' >&2
+    exit 2
+fi
+
+args=()
+for variable in DATASET PPO_ADAPTER MERGED_SFT_MODEL TRAINING_QUESTIONS MODEL SFT_ADAPTER PILOT; do
+    if [[ -n "${!variable:-}" ]]; then
+        option="${variable,,}"
+        args+=("--${option//_/-}" "${!variable}")
+    fi
+done
+
+module load 2023 Python/3.11.3-GCCcore-12.3.0
+venv="${VENV:-/scratch-shared/$USER/mmoa-rag-py311}"
+threads="$SLURM_CPUS_PER_TASK"
+export OMP_NUM_THREADS="$threads" MKL_NUM_THREADS="$threads" OPENBLAS_NUM_THREADS="$threads"
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false PYTHONDONTWRITEBYTECODE=1
+
+srun "$venv/bin/python" -u tools/experiment_selector.py \
+    --rewriter-run "$1" \
+    --candidate-variant "${CANDIDATE_VARIANT:-sft}" \
+    --output "${OUTPUT:-outputs/selector_${SLURM_JOB_ID}}" \
+    "${args[@]}"

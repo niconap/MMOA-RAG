@@ -1,0 +1,19 @@
+test_author_penalties_and_standard_metrics (__main__.TestData.test_author_penalties_and_standard_metrics) ... ok
+test_connected_rollout_uses_rewards_after_generation (__main__.TestData.test_connected_rollout_uses_rewards_after_generation) ... Rewriter train1: 2 retrieval queries
+Rollout train1: F1=1.000, author reward=1.000, selected=2, caps={'rewriter': False, 'selector': False, 'generator': False}
+ok
+test_no_negative_document_mentions (__main__.TestData.test_no_negative_document_mentions) ... ok
+test_queries_and_duplicate_slots (__main__.TestData.test_queries_and_duplicate_slots) ... ok
+test_training_leakage_guard (__main__.TestData.test_training_leakage_guard) ... ok
+test_frozen_reference_and_resume (__main__.TestNumerics.test_frozen_reference_and_resume) ... /tmp/ppo-probe-testdeps/peft/utils/save_and_load.py:218: UserWarning: Could not find a config file in  - will assume that the vocabulary was not modified.
+  warnings.warn(
+/tmp/ppo-probe-testdeps/peft/utils/save_and_load.py:218: UserWarning: Could not find a config file in  - will assume that the vocabulary was not modified.
+  warnings.warn(
+ok
+test_gae_and_clipping (__main__.TestNumerics.test_gae_and_clipping) ... ok
+test_head_chunks_and_gradients (__main__.TestNumerics.test_head_chunks_and_gradients) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 3.521s
+
+OK
