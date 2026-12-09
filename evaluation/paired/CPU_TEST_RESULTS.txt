@@ -1,0 +1,10 @@
+test_complete_summary_and_missing_records (__main__.TestComparison.test_complete_summary_and_missing_records) ... ok
+test_equal (__main__.TestComparison.test_equal) ... ok
+test_fixed_document_ablation (__main__.TestComparison.test_fixed_document_ablation) ... ok
+test_id_mismatch (__main__.TestComparison.test_id_mismatch) ... ok
+test_order_and_sign (__main__.TestComparison.test_order_and_sign) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.121s
+
+OK

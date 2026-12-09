@@ -1,8 +1,0 @@
-model_name_or_path: /gpfs/home3/scur0926/mmoa-rag/MMOA-RAG/MMOA-RAG/models/Llama-3.2-3B-Instruct
-adapter_name_or_path: /gpfs/home3/scur0926/mmoa-rag/MMOA-RAG/MMOA-RAG/outputs/author_mmoa/ambigqa/sft_full
-template: llama3
-finetuning_type: lora
-export_dir: /gpfs/home3/scur0926/mmoa-rag/MMOA-RAG/MMOA-RAG/outputs/author_mmoa/ambigqa/sft_merged
-export_size: 5
-export_device: cpu
-export_legacy_format: false
