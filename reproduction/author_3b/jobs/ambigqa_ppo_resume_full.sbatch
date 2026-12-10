@@ -12,6 +12,47 @@
 
 set -euo pipefail
 
+while (( $# )); do
+    case "$1" in
+        --help|-h)
+            cat <<'USAGE'
+Usage: sbatch [Slurm options] reproduction/author_3b/jobs/ambigqa_ppo_resume_full.sbatch [job options]
+  --data-root PATH       Prepared data directory containing ambigqa/
+  --reward MODE          f1, f2, em, or evidence_gain
+  --output-dir PATH      Output directory for this PPO arm
+  --stop-after-step N    Pause after completing positive rollout step N
+USAGE
+            exit 0
+            ;;
+        --data-root|--reward|--output-dir|--stop-after-step)
+            if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
+                printf 'Missing value for %s\n' "$1" >&2
+                exit 2
+            fi
+            case "$1" in
+                --data-root)
+                    export MMOA_DATA_ROOT="$2"
+                    export MMOA_ANSWERS_PATH="$2/ambigqa/train_top_k_docs.jsonl"
+                    ;;
+                --reward) export MMOA_SHARED_REWARD="$2" ;;
+                --output-dir) export MMOA_PPO_OUTPUT_DIR="$2" ;;
+                --stop-after-step)
+                    if [[ ! "$2" =~ ^[1-9][0-9]*$ ]]; then
+                        echo "--stop-after-step requires a positive integer." >&2
+                        exit 2
+                    fi
+                    export MMOA_PPO_STOP_AFTER_STEP="$2"
+                    ;;
+            esac
+            shift 2
+            ;;
+        *)
+            printf 'Unknown job option: %s\n' "$1" >&2
+            exit 2
+            ;;
+    esac
+done
+
 PROJECT="${PROJECT:-$SLURM_SUBMIT_DIR}"
 
 cd "$PROJECT"
@@ -30,6 +71,18 @@ unset WANDB_DISABLED || true
 
 # PPO runtime configuration
 source reproduction/author_3b/configs/ambigqa/runtime.env
+
+export MMOA_SHARED_REWARD="${MMOA_SHARED_REWARD:-f1}"
+case "$MMOA_SHARED_REWARD" in
+    f1|f2|em|evidence_gain) ;;
+    *) echo "MMOA_SHARED_REWARD must be f1, f2, em, or evidence_gain." >&2; exit 2 ;;
+esac
+test -s "$MMOA_ANSWERS_PATH" || { echo "Missing gold answers: $MMOA_ANSWERS_PATH" >&2; exit 1; }
+test -s LLaMA-Factory/data/dataset_info.json || {
+    echo "Missing LLaMA-Factory dataset registry. Register the prepared AmbigQA data first." >&2
+    exit 1
+}
+printf 'Shared answer reward: %s\n' "$MMOA_SHARED_REWARD"
 
 CPU_JOB=""
 
@@ -83,7 +136,7 @@ nvidia-smi -L
 echo
 echo "=== SUBMITTING CPU RETRIEVER ==="
 
-CPU_JOB=$(sbatch --parsable --time=12:00:00 reproduction/author_3b/jobs/ppo_retriever.sbatch)
+CPU_JOB=$(sbatch --parsable --export=ALL --time=12:00:00 reproduction/author_3b/jobs/ppo_retriever.sbatch)
 CPU_JOB=${CPU_JOB%%;*}
 
 echo "CPU retriever job: $CPU_JOB"
@@ -249,6 +302,12 @@ from pathlib import Path
 import os,yaml
 base=Path('reproduction/author_3b/configs/ambigqa/ppo_resume_full.yaml')
 cfg=yaml.safe_load(base.read_text())
+metric = os.environ['MMOA_SHARED_REWARD']
+if metric != 'f1':
+    cfg['output_dir'] = str(Path(cfg['output_dir']).with_name(f'ppo_reward_{metric}'))
+if os.environ.get('MMOA_PPO_OUTPUT_DIR'):
+    cfg['output_dir'] = os.environ['MMOA_PPO_OUTPUT_DIR']
+print(f"Shared reward: {metric}. Output: {cfg['output_dir']}", flush=True)
 out=Path(cfg['output_dir'])
 ready=[]
 if out.exists():

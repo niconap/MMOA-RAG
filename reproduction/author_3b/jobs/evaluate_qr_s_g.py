@@ -317,9 +317,9 @@ generator_model_path = str(
     PROJECT / "outputs/author_mmoa/ambigqa/sft_merged"
 )
 
-ppo_adapter_path = str(
-    PROJECT
-    / "outputs/author_mmoa/ambigqa/ppo_full_resumable/checkpoint-74"
+ppo_adapter_path = os.environ.get(
+    "MMOA_EVAL_PPO_ADAPTER",
+    str(PROJECT / "outputs/author_mmoa/ambigqa/ppo_full_resumable/checkpoint-74"),
 )
 
 top_k_docs_path = os.environ.get("MMOA_EVAL_DATA")
@@ -654,17 +654,24 @@ for i in tqdm(range(0, len(generator_messages_list), batch_size)):
         if i < 20:
             print(answer)
 
-# getting F1 score
-print(compute_scores(generator_answers, all_answers))
+scores = compute_scores(generator_answers, all_answers)
+print(scores)
 
-save_results_path = str(PROJECT / "outputs/author_mmoa/ambigqa/evaluation")
-if not os.path.exists(save_results_path):
-    os.makedirs(save_results_path)
-# 保存答案为jsonl
-with open(save_results_path+'/ppo_1_ablation_qr_s.jsonl', 'w') as file: # 
+output = Path(os.environ.get(
+    "MMOA_EVAL_OUTPUT", str(PROJECT / "outputs/author_mmoa/ambigqa/evaluation")
+))
+output.mkdir(parents=True, exist_ok=True)
+with (output / "ppo_1_ablation_qr_s.jsonl").open("w", encoding="utf-8") as file:
     for i in range(len(generator_answers)):
         temp_dic = {'question_id': str(i), 'question': str(all_questions[i]), 'predict_answer': str(generator_answers[i]), 'golden_answer': str(all_answers[i])}
         file.write(json.dumps(temp_dic) + '\n')
+
+summary = {
+    "checkpoint": str(Path(ppo_adapter_path).resolve()),
+    "questions": len(all_questions),
+    "scores": scores,
+}
+(output / "metrics.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 
 end_time = time.time()
 print('time consuming: {} seconds'.format(end_time - start_time))

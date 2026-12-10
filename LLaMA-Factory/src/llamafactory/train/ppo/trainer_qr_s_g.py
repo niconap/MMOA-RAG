@@ -41,6 +41,7 @@ from ...extras.logging import get_logger
 from ...extras.misc import AverageMeter, count_parameters, get_current_device, get_logits_processor
 from ..callbacks import FixValueHeadModelCallback, SaveProcessorCallback
 from ..trainer_utils import create_custom_optimizer, create_custom_scheduler
+from .evidence_gain import EvidenceGain
 from .ppo_utils import dump_layernorm, get_rewards_from_server, replace_model, restore_layernorm
 
 import re
@@ -224,6 +225,10 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
     ) -> None:
         if eval_dataset is not None:
             raise NotImplementedError("PPOTrainer does not support eval dataset yet.")
+
+        self.shared_reward_metric = os.environ.get("MMOA_SHARED_REWARD", "f1")
+        if self.shared_reward_metric not in {"f1", "f2", "em", "evidence_gain"}:
+            raise ValueError("MMOA_SHARED_REWARD must be 'f1', 'f2', 'em', or 'evidence_gain'.")
 
         backward_batch_size = training_args.per_device_train_batch_size * training_args.gradient_accumulation_steps
         ppo_config = PPOConfig(
@@ -471,7 +476,7 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
             normalized_ground_truth = self.normalize_answer_final(golden_answers[i])
             reward_metric = {"acc": 0.0, "em": 0.0, "f1": 0.0, "precision": 0.0, "recall": 0.0}
 
-            if normalized_prediction == normalized_ground_truth:
+            if normalized_ground_truth and normalized_prediction == normalized_ground_truth:
                 reward_metric['em'] = 1.0
 
             if normalized_ground_truth in normalized_prediction:# or normalized_prediction in normalized_ground_truth:
@@ -494,16 +499,40 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
 
             if precision + recall != 0:
                 f1 = (2 * precision * recall) / (precision + recall)
+                f2 = (5 * precision * recall) / (4 * precision + recall)
             else:
                 f1 = 0.0
+                f2 = 0.0
 
             reward_metric['f1'], reward_metric['precison'], reward_metric['recall'] = f1, precision, recall
+            reward_metric['f2'] = f2
             
             rewards.append(reward_metric[reward_metric_name])
             # temp_reward = (reward_metric['f1']+reward_metric['em']) / 2
             # rewards.append(temp_reward)
 
         return torch.tensor(rewards).view(-1, 1)
+
+    def _evidence_bonuses(self, questions, passages, gold_answers):
+        # The frozen weights below the trainable LoRA adapter are the merged SFT model.
+        policy = self.accelerator.unwrap_model(self.model).pretrained_model
+        if not hasattr(policy, "disable_adapter") or self.finetuning_args.ref_model:
+            raise ValueError("Evidence gain requires LoRA on the merged Llama SFT model without a separate reference.")
+        base = policy.get_base_model()
+        if base.config.model_type != "llama" or self.is_fsdp_enabled or self.is_deepspeed_enabled:
+            raise ValueError("Evidence gain requires an unsharded Llama policy on each PPO worker.")
+
+        was_training = policy.training
+        policy.eval()
+        try:
+            with policy.disable_adapter():
+                bonuses = [
+                    self.evidence_scorer.measure(base, question, docs, gold)[1]
+                    for question, docs, gold in zip(questions, passages, gold_answers, strict=True)
+                ]
+        finally:
+            policy.train(was_training)
+        return torch.tensor(bonuses).view(-1, 1)
 
     def get_generator_punish(self, predict_answers):
         rewards = []
@@ -701,7 +730,7 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
         )
 
     def _mmoa_resume_meta(self, completed_step, total_steps):
-        return dict(
+        meta = dict(
             version=1,
             completed_step=int(completed_step),
             total_steps=int(total_steps),
@@ -712,6 +741,10 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
             dataset_size=len(self.dataset),
             seed=int(self.config.seed),
         )
+        # Older F1 checkpoints have no reward field.
+        if self.shared_reward_metric != "f1":
+            meta["shared_reward_metric"] = self.shared_reward_metric
+        return meta
 
     def _mmoa_save_resume_checkpoint(self, checkpoint, completed_step, total_steps):
         checkpoint = _MmoaPath(checkpoint)
@@ -774,6 +807,12 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
             raise RuntimeError(f'Missing PPO training state for rank {rank} in {checkpoint}')
         saved = torch.load(payload_path, map_location='cpu', weights_only=False)
         meta = saved['meta']
+        saved_metric = meta.get("shared_reward_metric", "f1")
+        if saved_metric != self.shared_reward_metric:
+            raise RuntimeError(
+                f"Checkpoint used shared reward {saved_metric!r}, but this run uses "
+                f"{self.shared_reward_metric!r}. Start the new reward from SFT in a separate directory."
+            )
         completed = int(meta['completed_step'])
         if meta != self._mmoa_resume_meta(completed, max_steps):
             raise RuntimeError(f'PPO config/dataset/world-size mismatch: {meta}')
@@ -843,6 +882,7 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
 
         if self.is_world_process_zero():
             logger.info("***** Running training *****")
+            logger.info("  Shared answer reward = %s", self.shared_reward_metric)
             logger.info("  Num examples = {:,}".format(num_examples))
             logger.info("  Num Epochs = {:,}".format(num_train_epochs))
             logger.info("  Instantaneous batch size per device = {:,}".format(self.args.per_device_train_batch_size))
@@ -864,10 +904,18 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
             )
         loss_meter = AverageMeter()
         reward_meter = AverageMeter()
+        evidence_bonus_meter = AverageMeter()
         self.callback_handler.on_train_begin(self.args, self.state, self.control)
 
         answers_path = os.environ['MMOA_ANSWERS_PATH']  # runtime data path; rewards unchanged
         questions_golden_answers_dict = self.get_answer_dict(answers_path)
+        if self.shared_reward_metric == "evidence_gain":
+            # Use the SFT tokenizer's saved chat template, as in the offline replay.
+            scorer_tokenizer = AutoTokenizer.from_pretrained(
+                self.model_args.model_name_or_path, local_files_only=True
+            )
+            self.evidence_scorer = EvidenceGain(scorer_tokenizer)
+
 
         # selector: allowed_tokens
         allowed_tokens=['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ',', 'Document']
@@ -1101,6 +1149,7 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
                 # ****************************************** generator ******************************************
                 ## construct input messages of generator
                 mini_batch_messages_list = []
+                mini_batch_selected_docs = []
                 for batch_i in range(len(mini_batch_input_questions)):
                     question = mini_batch_input_questions[batch_i]
                     top_docs = mini_batch_input_candidate_docs[batch_i]
@@ -1108,6 +1157,7 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
                     generator_candidate_docs = []
                     for temp_id in selected_IDs:
                         generator_candidate_docs.append(top_docs[temp_id])
+                    mini_batch_selected_docs.append(generator_candidate_docs)
                     generator_messages = self.get_generator_messages(question, generator_candidate_docs)
                     mini_batch_messages_list.append(generator_messages)
                 ## encode text to ids
@@ -1148,7 +1198,16 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
                     with open(generator_results_path, 'a') as file:
                         file.write(pred_ans + '\t||\t' + gold_ans + '\n')
 
-                mini_batch_rewards = self.get_rewards(predict_answers, golden_answers, reward_metric_name='f1')
+                reward_metric = self.shared_reward_metric
+                if reward_metric == "evidence_gain":
+                    mini_batch_rewards = self.get_rewards(predict_answers, golden_answers, reward_metric_name="f1")
+                    bonuses = self._evidence_bonuses(
+                        mini_batch_input_questions, mini_batch_selected_docs, golden_answers
+                    )
+                    mini_batch_rewards += bonuses
+                    evidence_bonus_meter.update(bonuses.mean().item(), n=len(bonuses))
+                else:
+                    mini_batch_rewards = self.get_rewards(predict_answers, golden_answers, reward_metric_name=reward_metric)
                 mini_batch_rewards_selctor_aindoc = self.get_selector_rewards(predict_answers, golden_answers, mini_batch_input_candidate_docs, mini_batch_input_questions, mini_batch_selector_answers_text)
                 
                 mini_batch_repeat_punish = self.get_selector_repeat_punish(mini_batch_selector_answers_text, mini_batch_input_candidate_docs)
@@ -1217,6 +1276,9 @@ class CustomPPOTrainer_QSG(PPOTrainer, Trainer):
                     learning_rate=stats["ppo/learning_rate"],
                     epoch=round(step / steps_in_epoch, 2),
                 )
+                if self.shared_reward_metric == "evidence_gain":
+                    logs["evidence_bonus"] = round(evidence_bonus_meter.avg, 4)
+                    evidence_bonus_meter.reset()
                 tqdm.write(str(logs))
                 logs["step"] = step
                 self.state.log_history.append(logs)

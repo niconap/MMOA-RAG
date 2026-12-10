@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=ambigqa_eval
-#SBATCH --partition=gpu_a100
+#SBATCH --partition=gpu_mig
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --gres=gpu:1
@@ -11,6 +11,34 @@
 #SBATCH --error=logs/eval/ambigqa_eval_%j.err
 
 set -euo pipefail
+
+while (( $# )); do
+    case "$1" in
+        --help|-h)
+            cat <<'USAGE'
+Usage: sbatch [Slurm options] reproduction/author_3b/jobs/ambigqa_authors_eval.sbatch [job options]
+  --adapter PATH       PPO checkpoint directory (overrides MMOA_EVAL_PPO_ADAPTER)
+  --output-dir PATH    Evaluation output directory (overrides OUTPUT)
+USAGE
+            exit 0
+            ;;
+        --adapter|--output-dir)
+            if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
+                printf 'Missing value for %s\n' "$1" >&2
+                exit 2
+            fi
+            case "$1" in
+                --adapter) MMOA_EVAL_PPO_ADAPTER="$2" ;;
+                --output-dir) OUTPUT="$2" ;;
+            esac
+            shift 2
+            ;;
+        *)
+            printf 'Unknown job option: %s\n' "$1" >&2
+            exit 2
+            ;;
+    esac
+done
 
 cd "${PROJECT:-$SLURM_SUBMIT_DIR}"
 
@@ -26,6 +54,17 @@ export PYTHONUNBUFFERED=1
 export MMOA_EVAL_DATA="$PWD/data/ambigqa/eval.json"
 
 test -s "$MMOA_EVAL_DATA"
+
+export MMOA_EVAL_PPO_ADAPTER="${MMOA_EVAL_PPO_ADAPTER:-$PWD/outputs/author_mmoa/ambigqa/ppo_full_resumable/checkpoint-74}"
+if [[ ! -s "$MMOA_EVAL_PPO_ADAPTER/adapter_config.json" || ! -s "$MMOA_EVAL_PPO_ADAPTER/adapter_model.safetensors" ]]; then
+    printf 'Missing PPO adapter config or weights in %s\n' "$MMOA_EVAL_PPO_ADAPTER" >&2
+    exit 1
+fi
+MMOA_EVAL_PPO_ADAPTER="$(realpath -e -- "$MMOA_EVAL_PPO_ADAPTER")"
+OUT="${OUTPUT:-$PWD/outputs/author_mmoa/ambigqa/evaluation_${SLURM_JOB_ID}}"
+mkdir -p -- "$OUT"
+OUT="$(realpath -e -- "$OUT")"
+printf 'Evaluating AmbigQA PPO checkpoint: %s\nOutput directory: %s\n' "$MMOA_EVAL_PPO_ADAPTER" "$OUT"
 
 CPU_JOB=""
 
@@ -77,12 +116,9 @@ if [[ "$READY" -ne 1 ]]; then
     exit 1
 fi
 
-echo "=== Evaluating AmbigQA PPO checkpoint 74 ==="
-
 EVAL="$PWD/reproduction/author_3b/jobs/evaluate_qr_s_g.py"
-OUT="${OUTPUT:-$PWD/outputs/author_mmoa/ambigqa/evaluation_${SLURM_JOB_ID}}"
-mkdir -p "$OUT"
 cd "$OUT"
+export MMOA_EVAL_OUTPUT="$PWD"
 python -u "$EVAL"
 
 echo "=== Evaluation completed ==="
