@@ -2,6 +2,8 @@
 
 This workflow uses the custom PPO trainer shipped in `LLaMA-Factory/src/llamafactory/train/ppo/trainer_qr_s_g.py`, Llama-3.2-3B-Instruct, and IVF-PQ retrieval with vector reranking. Run all commands from the Git root. The full-job YAML files under `reproduction/author_3b/configs/` preserve the training presets for each dataset.
 
+For the shared reward comparison, see the [AmbigQA F1 versus F2 experiment](reward_experiment.md).
+
 ## Environment and inputs
 
 On Snellius, install the in-tree LLaMA-Factory into its own environment. The full jobs default to `.venv-mmoa`. You can override the path with `AUTHOR_VENV`.
@@ -14,7 +16,7 @@ source "$AUTHOR_VENV/bin/activate"
 python -m pip install torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1 \
   --index-url https://download.pytorch.org/whl/cu126
 python -m pip install -c configs/constraints.txt -e ./LLaMA-Factory \
-  faiss-cpu==1.8.0.post1 pyarrow==17.0.0
+  faiss-cpu==1.8.0.post1 pyarrow==17.0.0 fschat scikit-learn
 python -m pip check
 mkdir -p logs/{preparation,sft,ppo,eval}
 ```
