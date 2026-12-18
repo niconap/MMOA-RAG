@@ -1,0 +1,24 @@
+{
+  "mmoa_asqa_sft": {
+    "file_name": "asqa_train_sft_qr_selector_generator_data.json",
+    "formatting": "alpaca",
+    "columns": {
+      "prompt": "instruction",
+      "query": "input",
+      "response": "output",
+      "system": "system",
+      "history": "history"
+    }
+  },
+  "asqa_author_ppo_qr_s_g": {
+    "file_name": "asqa_train_ppo_selector_generator_data.json",
+    "formatting": "alpaca",
+    "columns": {
+      "prompt": "instruction",
+      "query": "input",
+      "response": "output",
+      "system": "system",
+      "history": "history"
+    }
+  }
+}
